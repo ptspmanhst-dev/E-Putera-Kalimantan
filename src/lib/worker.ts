@@ -481,3 +481,22 @@ export async function fetchUsers() {
 export async function fetchAuditLogs() {
   return FALLBACK_AUDIT_LOGS;
 }
+
+export async function impersonateUser(payload: { target_uid: string; reason?: string }) {
+  if (hasWorkerConfig()) {
+    try {
+      return await callWorker<{ session_id: string; target: any; message: string }>('/api/super-admin/impersonate', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    } catch (err) {
+      console.warn('[Worker] impersonateUser worker call failed:', err);
+    }
+  }
+
+  return {
+    session_id: 'imp-mock-' + Math.random().toString(36).substring(7),
+    target: payload,
+    message: 'Mock impersonation session started',
+  };
+}

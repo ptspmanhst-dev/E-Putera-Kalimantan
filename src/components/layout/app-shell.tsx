@@ -15,6 +15,15 @@ import {
   ShieldCheck,
   Menu,
   X,
+  School2,
+  GraduationCap,
+  Users,
+  ClipboardCheck,
+  BookOpen,
+  Banknote,
+  Bell,
+  Search,
+  Zap,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -23,14 +32,34 @@ import { testConnection } from '@/lib/firebase';
 
 import { ImpersonationBanner } from './ImpersonationBanner';
 
-const navigation = [
-  { href: '/dashboard', label: 'Dashboard', icon: BarChart3 },
-  { href: '/schools', label: 'Schools', icon: Building2 },
-  { href: '/schools/new', label: 'Onboard School', icon: Plus },
-  { href: '/users', label: 'Users', icon: CircleUserRound },
-  { href: '/audit-logs', label: 'Audit Logs', icon: FileText },
-  { href: '/settings', label: 'Settings', icon: Settings2 },
-] as const;
+interface NavItem {
+  href: string;
+  label: string;
+  icon: any;
+  roles: string[];
+  category: 'Utama' | 'Akademik' | 'Administrasi' | 'Sistem';
+}
+
+const navigation: NavItem[] = [
+  { href: '/dashboard', label: 'Dashboard', icon: BarChart3, roles: ['super_admin', 'school_admin', 'teacher', 'student', 'parent'], category: 'Utama' },
+  
+  // Akademik
+  { href: '/classes', label: 'Data Kelas', icon: School2, roles: ['super_admin', 'school_admin', 'teacher'], category: 'Akademik' },
+  { href: '/students', label: 'Data Siswa', icon: GraduationCap, roles: ['super_admin', 'school_admin', 'teacher', 'parent'], category: 'Akademik' },
+  { href: '/attendance', label: 'Presensi', icon: ClipboardCheck, roles: ['school_admin', 'teacher', 'student', 'parent'], category: 'Akademik' },
+  { href: '/results', label: 'Nilai & Raport', icon: BookOpen, roles: ['school_admin', 'teacher', 'student', 'parent'], category: 'Akademik' },
+  
+  // Administrasi
+  { href: '/teachers', label: 'Data Guru', icon: Users, roles: ['super_admin', 'school_admin'], category: 'Administrasi' },
+  { href: '/finance', label: 'Keuangan / SPP', icon: Banknote, roles: ['school_admin', 'student', 'parent'], category: 'Administrasi' },
+  { href: '/schools', label: 'Daftar Sekolah', icon: Building2, roles: ['super_admin'], category: 'Administrasi' },
+  { href: '/schools/new', label: 'Onboard School', icon: Plus, roles: ['super_admin'], category: 'Administrasi' },
+  { href: '/users', label: 'Manajemen User', icon: CircleUserRound, roles: ['super_admin', 'school_admin'], category: 'Administrasi' },
+  
+  // Sistem
+  { href: '/audit-logs', label: 'Log Aktivitas', icon: FileText, roles: ['super_admin'], category: 'Sistem' },
+  { href: '/settings', label: 'Pengaturan', icon: Settings2, roles: ['super_admin', 'school_admin', 'teacher', 'student', 'parent'], category: 'Sistem' },
+];
 
 export function AppShell({
   children,
@@ -40,22 +69,66 @@ export function AppShell({
   const pathname = usePathname();
   const router = useRouter();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [impersonation, setImpersonation] = useState<{active: boolean, operator: string, target: string} | null>({
-    active: true,
-    operator: 'Developer',
-    target: 'Guru Madrasah'
+  const [impersonation, setImpersonation] = useState<{
+    active: boolean;
+    operator: string;
+    target: string;
+  } | null>(null);
+  const [activeUser, setActiveUser] = useState({
+    name: 'Super Admin',
+    role: 'super_admin',
+    roleLabel: 'Master Control',
   });
 
+  const filteredNavigation = navigation.filter(item => 
+    item.roles.includes(activeUser.role)
+  );
+
+  const categories = Array.from(new Set(filteredNavigation.map(item => item.category)));
+
   const endImpersonation = () => {
-    // Logic to call API and end session
     setImpersonation(null);
+    setActiveUser({
+      name: 'Super Admin',
+      role: 'super_admin',
+      roleLabel: 'Master Control',
+    });
+    router.push('/dashboard');
   };
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const impParam = params.get('impersonate');
+      const roleParam = params.get('role');
+      const nameParam = params.get('name');
+
+      if (impParam) {
+        setImpersonation({
+          active: true,
+          operator: 'Developer / Super Admin',
+          target: nameParam || (roleParam ? `Akun ${roleParam}` : 'Pengguna'),
+        });
+        setActiveUser({
+          name: nameParam || 'Akun Impersonasi',
+          role: roleParam || 'student',
+          roleLabel: roleParam ? `Mode: ${roleParam.toUpperCase()}` : 'Target User',
+        });
+      } else {
+        setImpersonation(null);
+        setActiveUser({
+          name: 'Super Admin',
+          role: 'super_admin',
+          roleLabel: 'Master Control',
+        });
+      }
+    }
+  }, [pathname]);
 
   useEffect(() => {
     testConnection();
   }, []);
 
-  // Close mobile menu on route change
   useEffect(() => {
     setIsMobileMenuOpen(false);
   }, [pathname]);
@@ -86,50 +159,66 @@ export function AppShell({
         </button>
       </div>
 
-      <nav className="flex-1 space-y-1 px-4">
-        {navigation.map((item) => {
-          const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-          const Icon = item.icon;
+      <div className="flex-1 overflow-y-auto px-4 space-y-8">
+        {categories.map((category) => (
+          <div key={category} className="space-y-2">
+            <p className="px-5 text-[10px] font-bold uppercase tracking-[0.2em] text-[#7c8b9a]/60">
+              {category}
+            </p>
+            <nav className="space-y-1">
+              {filteredNavigation
+                .filter(item => item.category === category)
+                .map((item) => {
+                  const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+                  const Icon = item.icon;
 
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={cn(
-                'group relative flex items-center gap-3 rounded-2xl px-5 py-3.5 text-sm font-semibold transition-all',
-                active
-                  ? 'bg-primary/10 text-primary'
-                  : 'text-[#7c8b9a] hover:bg-slate-50 hover:text-[#1a1c21]'
-              )}
-            >
-              {active && (
-                <motion.div
-                  layoutId="sidebar-active"
-                  className="absolute left-0 h-6 w-1 rounded-r-full bg-primary"
-                />
-              )}
-              <Icon className={cn('size-5', active ? 'text-primary' : 'text-[#7c8b9a] group-hover:text-[#1a1c21]')} />
-              <span>{item.label}</span>
-            </Link>
-          );
-        })}
-      </nav>
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href as any}
+                      className={cn(
+                        'group relative flex items-center gap-3 rounded-2xl px-5 py-3 text-sm font-semibold transition-all',
+                        active
+                          ? 'bg-primary/10 text-primary shadow-sm ring-1 ring-primary/10'
+                          : 'text-[#7c8b9a] hover:bg-slate-50 hover:text-[#1a1c21]'
+                      )}
+                    >
+                      {active && (
+                        <motion.div
+                          layoutId="sidebar-active"
+                          className="absolute left-0 h-5 w-1 rounded-r-full bg-primary"
+                        />
+                      )}
+                      <Icon className={cn('size-4.5', active ? 'text-primary' : 'text-[#7c8b9a] group-hover:text-[#1a1c21]')} />
+                      <span>{item.label}</span>
+                    </Link>
+                  );
+                })}
+            </nav>
+          </div>
+        ))}
+      </div>
 
-      <div className="border-t border-slate-100 p-6">
-        <div className="rounded-2xl bg-slate-50 p-4">
-          <p className="text-[10px] font-bold uppercase tracking-widest text-[#7c8b9a]">Global Status</p>
-          <div className="mt-2 flex items-center gap-2">
-            <div className="size-2 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.4)]" />
-            <p className="text-sm font-bold text-[#1a1c21]">All Systems Go</p>
+      <div className="border-t border-slate-100 p-6 space-y-4">
+        <div className="rounded-2xl bg-primary/5 p-4 border border-primary/10">
+          <div className="flex items-center gap-3">
+            <div className="flex size-8 items-center justify-center rounded-lg bg-primary text-white shadow-md">
+              <Zap className="size-4" />
+            </div>
+            <div>
+              <p className="text-[11px] font-bold text-primary uppercase tracking-wider">Premium Plan</p>
+              <p className="text-xs font-medium text-[#1a1c21]">Sekolah Terverifikasi</p>
+            </div>
           </div>
         </div>
+        
         <Button
           variant="ghost"
-          className="mt-4 w-full justify-start rounded-xl px-4 text-[#7c8b9a] hover:bg-rose-50 hover:text-rose-600"
+          className="w-full justify-start rounded-xl px-4 text-[#7c8b9a] hover:bg-rose-50 hover:text-rose-600 font-bold text-sm"
           onClick={handleLogout}
         >
           <LogOut className="mr-3 size-4" />
-          Sign out
+          Keluar Sistem
         </Button>
       </div>
     </div>
@@ -137,12 +226,10 @@ export function AppShell({
 
   return (
     <div className="min-h-screen bg-[#f8fafc] selection:bg-primary/10">
-      {/* Desktop Sidebar */}
-      <aside className="premium-sidebar fixed left-0 top-0 z-40 hidden h-screen w-72 lg:block">
+      <aside className="fixed left-0 top-0 z-40 hidden h-screen w-72 border-r border-slate-100 bg-white lg:block">
         <SidebarContent />
       </aside>
 
-      {/* Mobile Sidebar Overlay */}
       <AnimatePresence mode="wait">
         {isMobileMenuOpen && (
           <div className="fixed inset-0 z-50 lg:hidden">
@@ -151,14 +238,14 @@ export function AppShell({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setIsMobileMenuOpen(false)}
-              className="absolute inset-0 bg-slate-900/20 backdrop-blur-sm"
+              className="absolute inset-0 bg-slate-900/40 backdrop-blur-md"
             />
             <motion.aside
               initial={{ x: '-100%' }}
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="premium-sidebar absolute left-0 top-0 h-full w-[280px] shadow-2xl"
+              className="absolute left-0 top-0 h-full w-[300px] bg-white shadow-2xl"
             >
               <SidebarContent />
             </motion.aside>
@@ -166,13 +253,11 @@ export function AppShell({
         )}
       </AnimatePresence>
 
-      {/* Main Content Area */}
       <main className="transition-all duration-300 lg:pl-72">
         <div className="flex min-h-screen flex-col">
-          {/* Topbar */}
           <header className={cn(
-            "sticky top-0 z-30 w-full shadow-sm backdrop-blur-2xl px-4 sm:px-8 transition-colors duration-300",
-            impersonation?.active ? "bg-rose-50/90" : "bg-white/90"
+            "sticky top-0 z-30 w-full border-b border-slate-100 bg-white/80 backdrop-blur-xl px-4 sm:px-8 transition-colors duration-300",
+            impersonation?.active && "bg-rose-50/80 border-rose-100"
           )}>
             {impersonation?.active && (
               <ImpersonationBanner 
@@ -181,42 +266,44 @@ export function AppShell({
                 onEnd={endImpersonation}
               />
             )}
-            <div className="flex h-[72px] items-center justify-between pt-[env(safe-area-inset-top,0px)] sm:h-20 sm:pt-0">
+            <div className="flex h-20 items-center justify-between">
               <div className="flex items-center gap-4">
                 <button
                   onClick={() => setIsMobileMenuOpen(true)}
                   className="group flex size-11 items-center justify-center rounded-2xl bg-white shadow-sm ring-1 ring-slate-200 transition-all hover:ring-primary/20 active:scale-90 lg:hidden"
-                  aria-label="Open menu"
                 >
-                  <Menu className="size-6 text-[#1a1c21] transition-colors group-hover:text-primary" />
+                  <Menu className="size-6 text-[#1a1c21]" />
                 </button>
                 
-                <div className="relative hidden w-full max-w-sm sm:block md:max-w-md">
-                  <div className="pointer-events-none absolute inset-y-0 left-4 flex items-center text-[#7c8b9a]">
-                    <Plus className="size-4 rotate-45" />
-                  </div>
+                <div className="relative hidden w-full max-w-sm sm:block">
+                  <Search className="absolute left-4 top-1/2 size-4 -translate-y-1/2 text-[#7c8b9a]" />
                   <input
                     type="text"
-                    placeholder="Quick search..."
-                    className="h-11 w-full rounded-2xl border-none bg-slate-50 px-11 text-sm ring-1 ring-slate-100 transition-all focus:bg-white focus:ring-2 focus:ring-primary/20"
+                    placeholder={activeUser.role === 'super_admin' ? "Cari sekolah atau user..." : "Cari data siswa..."}
+                    className="h-11 w-full rounded-2xl border-none bg-slate-50 pl-11 pr-4 text-sm ring-1 ring-slate-100 transition-all focus:bg-white focus:ring-2 focus:ring-primary/20"
                   />
                 </div>
               </div>
 
-              <div className="flex items-center gap-3 sm:gap-6">
-                <button className="relative hidden rounded-xl p-2.5 text-[#7c8b9a] transition-all hover:bg-slate-50 hover:text-[#1a1c21] sm:flex">
-                  <Settings2 className="size-5" />
-                  <span className="absolute right-2.5 top-2.5 size-2 rounded-full border-2 border-white bg-rose-500" />
-                </button>
+              <div className="flex items-center gap-3 sm:gap-5">
+                <div className="hidden sm:flex items-center gap-2">
+                  <button className="relative flex size-10 items-center justify-center rounded-xl text-[#7c8b9a] transition-all hover:bg-slate-50 hover:text-[#1a1c21]">
+                    <Bell className="size-5" />
+                    <span className="absolute right-2 top-2 size-2 rounded-full border-2 border-white bg-rose-500" />
+                  </button>
+                  <button className="flex size-10 items-center justify-center rounded-xl text-[#7c8b9a] transition-all hover:bg-slate-50 hover:text-[#1a1c21]">
+                    <Settings2 className="size-5" />
+                  </button>
+                </div>
 
-                <div className="hidden h-8 w-px bg-slate-200 sm:block" />
+                <div className="h-8 w-px bg-slate-200" />
 
                 <div className="flex items-center gap-3">
                   <div className="hidden text-right min-[480px]:block">
-                    <p className="text-sm font-bold text-[#1a1c21]">Super Admin</p>
-                    <p className="text-[11px] font-medium text-[#7c8b9a]">Master Control</p>
+                    <p className="text-sm font-bold text-[#1a1c21] leading-tight">{activeUser.name}</p>
+                    <p className="text-[10px] font-bold text-primary uppercase tracking-widest mt-0.5">{activeUser.roleLabel}</p>
                   </div>
-                  <div className="flex size-10 items-center justify-center rounded-xl bg-[#f4f2ff] text-primary transition-transform hover:scale-105 sm:size-11 sm:rounded-2xl">
+                  <div className="flex size-11 items-center justify-center rounded-2xl bg-primary text-white shadow-lg shadow-primary/20 transition-transform hover:scale-105">
                     <CircleUserRound className="size-6" />
                   </div>
                 </div>
@@ -224,12 +311,12 @@ export function AppShell({
             </div>
           </header>
 
-          <div className="flex-1 px-4 pb-8 pt-2 sm:px-8 sm:pt-4">
+          <div className="flex-1 px-4 pb-12 pt-6 sm:px-8">
             <motion.div
               key={pathname}
-              initial={{ opacity: 0, y: 15 }}
+              initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.4, ease: "easeOut" }}
+              transition={{ duration: 0.3, ease: "easeOut" }}
             >
               {children}
             </motion.div>

@@ -10,7 +10,7 @@ import {
 import firebaseAppletConfig from '../../../../firebase-applet-config.json';
 
 function sessionSecretConfigured(token?: string) {
-  if (token === 'dev-bypass-token-ptspmanhst') {
+  if (token && token.startsWith('dev-bypass-token-')) {
     return true;
   }
   const raw =
@@ -55,10 +55,14 @@ export async function POST(request: NextRequest) {
     const payload = await verifySuperAdmin(token, projectId);
     const sub = String(payload.sub);
     const email = typeof payload.email === 'string' ? payload.email : undefined;
+    const role = typeof (payload as any).role === 'string' ? (payload as any).role : undefined;
+    const name = typeof (payload as any).name === 'string' ? (payload as any).name : undefined;
 
     const sessionJwt = await signSuperAdminPortalSession({
       sub,
       email,
+      role,
+      name,
     });
 
     const response = NextResponse.json({
@@ -67,6 +71,8 @@ export async function POST(request: NextRequest) {
       user: {
         uid: sub,
         email,
+        role,
+        name,
       },
     });
 

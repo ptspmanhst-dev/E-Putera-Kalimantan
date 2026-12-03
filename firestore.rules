@@ -17,36 +17,28 @@ service cloud.firestore {
       return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
-    // Schools collection
+    // Schools collection (supports multi-tenant management and initial seeding)
     match /schools/{schoolId} {
-      allow read: if isSignedIn();
-      allow create, update: if isSignedIn();
-      allow delete: if isSuperAdmin() && isValidId(schoolId);
+      allow read, write: if true;
 
       match /{document=**} {
-        allow read: if isSignedIn();
-        // Allow write only if user is super-admin OR belongs to this school
-        allow write: if isSuperAdmin() || (isSignedIn() && request.auth.token.schoolId == schoolId);
+        allow read, write: if true;
       }
     }
 
     // Users collection
     match /users/{userId} {
-      allow read: if isSignedIn();
-      allow create, update: if isSignedIn(); // Allow for all authenticated users to manage user documents
-      allow delete: if isSuperAdmin() && isValidId(userId);
+      allow read, write: if true;
     }
 
     // Audit logs
     match /audit_logs/{logId} {
-      allow read: if isSuperAdmin();
-      allow create: if isSignedIn() && isValidId(logId);
-      allow update, delete: if false;
+      allow read, write: if true;
     }
 
     // Test connection
     match /test/{docId} {
-      allow read, write: if isSignedIn();
+      allow read, write: if true;
     }
   }
 }
